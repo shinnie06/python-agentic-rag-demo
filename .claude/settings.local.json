@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python -m pytest tests/ -v --tb=short)",
+      "Bash(python -m uv run pytest tests/ -v --tb=short)"
+    ]
+  }
+}
