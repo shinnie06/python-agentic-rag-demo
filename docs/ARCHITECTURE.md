@@ -676,16 +676,15 @@ If the cap is hit, the agent synthesises from whatever it has accumulated — it
 `llama3.1:8b` (8 billion parameters, Q4_K_M quantised) is capable of reliable tool selection with simple, flat schemas. Nested parameter objects significantly degrade reliability in small models — the model begins producing malformed JSON or selecting the wrong tool.
 
 ```python
-# RELIABLE on llama3.1:8b
+# RELIABLE on llama3.1:8b — flat, single-parameter schema
 {
     "name": "search_by_character",
     "parameters": {
-        "character": {"type": "string"},
-        "query": {"type": "string"}
+        "character_name": {"type": "string"}
     }
 }
 
-# UNRELIABLE on 8B models
+# UNRELIABLE on 8B models — nested objects degrade tool-call accuracy
 {
     "name": "search_by_character",
     "parameters": {
@@ -733,19 +732,22 @@ A single general-purpose agent with all 5 tools handles any query but has no dom
 
 ### Why does the Orchestrator use text generation instead of tool calling for routing?
 
-Intent classification is a **classification problem**, not a **retrieval problem**. The right output is a single label from a predefined set (`character | timeline | comparison | quiz | general`). A simple prompt:
+Intent classification is a **classification problem**, not a **retrieval problem**. The right output is a single label from a predefined set (`character | film | phase | comparison | quiz | general`). A simple prompt:
 
 ```
 Given this question, which category does it belong to?
-- character: questions about specific MCU characters
-- timeline: questions about when events happened or Phase ordering
-...
+- character   : question is primarily about a specific character's powers, history, or profile
+- film        : question is primarily about a specific MCU film or Disney+ show
+- phase       : question asks about an MCU Phase (Phase 1-6) or lists of films in a phase
+- comparison  : question compares two or more characters, films, or concepts
+- quiz        : question asks for a trivia question, quiz, or "test me on"
+- general     : anything else about the MCU (lore, objects, events, organisations, timelines)
 
 Question: {query}
-Answer with exactly one word:
+Category:
 ```
 
-...is cheaper, faster, and more reliable than using tool-calling for a classification decision. Tool-calling adds overhead (schema parsing, function dispatch) that is unnecessary for a routing decision. The model's text output is checked against the valid intent set; anything unrecognised defaults to `general`.
+...is cheaper, faster, and more reliable than using tool-calling for a classification decision. Tool-calling adds overhead (schema parsing, function dispatch) that is unnecessary for a routing decision. The model's text output is checked against the valid intent set (`character`, `film`, `phase`, `comparison`, `quiz`, `general`); anything unrecognised defaults to `general`.
 
 ### The `run_react_loop()` shared core
 
@@ -920,7 +922,7 @@ log.info("tool_called", agent=agent_name, iteration=iteration,
 This outputs JSON like:
 ```json
 {"event": "tool_called", "agent": "CharacterAgent", "iteration": 2,
- "tool": "search_by_character", "args": "{'character': 'Thor', 'query': 'powers'}",
+ "tool": "search_by_character", "args": "{'character_name': 'Thor'}",
  "timestamp": "2025-02-26T10:30:15Z", "level": "info"}
 ```
 

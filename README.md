@@ -170,7 +170,7 @@ The static 10-step pipeline is powerful but inflexible. Every query, regardless 
 **ReAct (Reasoning + Acting)** is the agent loop that powers the system. The model alternates between:
 
 - **THOUGHT**: "I need to find Iron Man's powers specifically, not general MCU info"
-- **ACTION**: Call `search_by_character(character="Iron Man", query="powers abilities")`
+- **ACTION**: Call `search_by_character(character_name="Iron Man")`
 - **OBSERVATION**: Retrieval returns 5 relevant chunks
 - **THOUGHT**: "Now I also need context about his tech evolution"
 - **ACTION**: Call `search_mcu_knowledge(query="Iron Man suit upgrades")`
@@ -188,12 +188,12 @@ For complex intents, a single general agent is suboptimal. The **OrchestratorAge
 | Intent | Agent | Specialist tools |
 |--------|-------|-----------------|
 | `character` | CharacterAgent | `search_by_character` + `search_mcu_knowledge` |
-| `timeline` | TimelineAgent | `search_by_phase` + `search_mcu_knowledge` |
+| `phase` | TimelineAgent | `search_by_phase` + `search_mcu_knowledge` |
 | `comparison` | ComparisonAgent | `search_by_character` + `search_by_film` + `search_mcu_knowledge` |
 | `quiz` | QuizAgent | `search_mcu_knowledge` + `search_by_character` + `evaluate_answer` |
-| `general` / `film` | MCUReActAgent | All 5 tools, max 5 iterations |
+| `film` / `general` | MCUReActAgent | All 5 tools, max 5 iterations |
 
-The Orchestrator uses a **single LLM text-generation call** for routing — not tool-calling. This is intentional: routing is a classification task, not a retrieval task. A simple prompt asking "Is this query about a character, timeline, comparison, quiz, or general?" is cheaper, faster, and more reliable on an 8B model than using tool-calling for the decision.
+The Orchestrator uses a **single LLM text-generation call** for routing — not tool-calling. This is intentional: routing is a classification task, not a retrieval task. A simple prompt asking "Is this query about a character, phase, film, comparison, quiz, or general?" is cheaper, faster, and more reliable on an 8B model than using tool-calling for the decision.
 
 ### Memory
 
@@ -227,9 +227,10 @@ User Query
     ▼
 OrchestratorAgent (intent classification — single LLM call)
     ├── "character"   → CharacterAgent   (search_by_character + search_mcu_knowledge)
-    ├── "timeline"    → TimelineAgent    (search_by_phase    + search_mcu_knowledge)
+    ├── "phase"       → TimelineAgent    (search_by_phase    + search_mcu_knowledge)
     ├── "comparison"  → ComparisonAgent  (search_by_character + search_by_film + search_mcu_knowledge)
     ├── "quiz"        → QuizAgent        (search_mcu_knowledge + search_by_character + evaluate_answer)
+    ├── "film"        → MCUReActAgent    (all 5 tools, max 5 iterations)
     └── "general"     → MCUReActAgent    (all 5 tools, max 5 iterations)
     │
     ▼
@@ -266,15 +267,16 @@ pages/6_Agent_Mode.py
                             → effective_system = context + "\n\n" + system_prompt
 ```
 
-**Each tool call invokes the RAG Pipeline:**
+**Each tool call invokes hybrid retrieval (steps 3–7 of the RAG pipeline):**
 ```
 tool call(query)
-    → query rewriting (+ {history_block} for pronoun resolution in QA Chat)
     → BM25 search  ┐
     → vector search ┤ → RRF fusion → CrossEncoder reranking → top-5 chunks
                    ┘
     → format_context(chunks) → appended to agent message history
 ```
+Note: Query rewriting and multi-query expansion (steps 1–2) happen at the page level
+before the orchestrator is called, not inside individual tool calls.
 
 ---
 
@@ -435,12 +437,15 @@ python-agentic-rag-demo/
 │   ├── evaluation/
 │   │   └── scorer.py                # faithfulness_score(), chunk_relevancy()
 │   └── ingestion/
+│       ├── wiki_scraper.py          # Wikipedia article scraper
+│       ├── fandom_scraper.py        # MCU Fandom Wiki scraper (MediaWiki API)
+│       ├── hf_loader.py             # HuggingFace dataset loader
 │       └── pdf_loader.py            # Live PDF ingestion from Streamlit upload
 ├── scripts/
 │   └── ingest.py                    # One-time knowledge base builder
 ├── tests/
 │   ├── conftest.py                  # Fixtures: sample_chunks, mock_ollama_*
-│   ├── unit/                        # 7 test files, 198 tests total
+│   ├── unit/                        # 7 unit test files
 │   └── integration/
 │       └── test_golden.py           # 20 canonical MCU questions
 ├── data/                            # Gitignored — created by ingest.py

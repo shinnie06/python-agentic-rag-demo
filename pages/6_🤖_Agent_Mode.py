@@ -154,7 +154,7 @@ def _render_trace(trace: AgentTrace) -> None:
     """Render the full ReAct execution trace."""
     col1, col2, col3 = st.columns(3)
     col1.metric("Agent", trace.agent_name)
-    col2.metric("Iterations", f"{trace.total_iterations}")
+    col2.metric("Iterations", f"{len(trace.steps)}")
     col3.metric("Status", "Aborted" if trace.aborted else "Completed")
 
     if trace.aborted:
